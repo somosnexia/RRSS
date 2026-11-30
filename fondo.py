@@ -199,13 +199,14 @@ def encoger(frame, m, escala=0.62):
 # ------------------------------------------------------------------ proceso
 
 def aplicar(entrada, salida, modo, color="#133AE2", cortes=(), saltar=(), ancho=1080, alto=1920, fps=30, rapido=False,
-            video=None, persona="normal", ventanas=()):
+            video=None, persona="normal", ventanas=(), solo=False):
     """entrada -> salida con el fondo cambiado (el sonido se copia tal cual).
 
     cortes: segundos donde cambia de toma (se olvida el recorte anterior). saltar: tramos (desde, hasta) que ya traen
     el fondo puesto (pantalla verde) y se dejan como están. video: el archivo de fondo (modo «video»).
     persona: «pequena» la coloca más pequeña abajo. ventanas: ratos (desde, hasta) de «enseñar pantalla»: la persona
-    se hace pequeña y el vídeo de fondo se ve entero.
+    se hace pequeña y el vídeo de fondo se ve entero. solo: el fondo sale ÚNICAMENTE en esos ratos (fuera de ellos se
+    deja la imagen original) y el vídeo de fondo empieza desde el principio en cada uno.
     """
     lee = subprocess.Popen(["ffmpeg", "-v", "error", "-i", entrada, "-vf", f"fps={fps},scale={ancho}:{alto},format=rgb24", "-f", "rawvideo", "-"],
                            stdout=subprocess.PIPE, bufsize=10 ** 8)
@@ -214,7 +215,8 @@ def aplicar(entrada, salida, modo, color="#133AE2", cortes=(), saltar=(), ancho=
                                 "-crf", "20" if rapido else "16", "-pix_fmt", "yuv420p", "-c:a", "copy", salida], stdin=subprocess.PIPE)
     recorte = Recorte()
     flujo = Flujo(ancho, alto) if modo == "flujo" else None
-    propio = VideoDeFondo(video, ancho, alto, fps) if modo == "video" else None
+    propio = VideoDeFondo(video, ancho, alto, fps) if modo == "video" and not solo else None
+    rato = None  # con «solo»: en qué rato de «enseñar pantalla» estamos
     liso = np.float32([int(color[i:i + 2], 16) for i in (1, 3, 5)]) if modo == "color" else None
     mw, mh = 540, int(round(540 * alto / ancho / 2)) * 2
     pendientes = sorted(c for c in cortes if c > 0)
@@ -229,9 +231,18 @@ def aplicar(entrada, salida, modo, color="#133AE2", cortes=(), saltar=(), ancho=
             while pendientes and t >= pendientes[0] - 0.5 / fps:
                 pendientes.pop(0)
                 recorte.antes = None
+            if solo:
+                actual = next((i for i, (a, z) in enumerate(ventanas) if a - 0.5 / fps <= t < z - 0.5 / fps), None)
+                if actual != rato:
+                    rato = actual
+                    recorte.antes = None
+                    if propio:
+                        propio.cerrar()
+                    propio = VideoDeFondo(video, ancho, alto, fps) if modo == "video" and actual is not None else None
             detras = propio(t) if propio else None  # avanza siempre, para que el fondo no se pare en ningún tramo
             k = fuerza(t, ventanas)
-            if not any(a - 0.5 / fps <= t < z - 0.5 / fps for a, z in saltar):
+            fuera = solo and rato is None
+            if not fuera and not any(a - 0.5 / fps <= t < z - 0.5 / fps for a, z in saltar):
                 m = recorte(cv2.resize(frame, (mw, mh), interpolation=cv2.INTER_AREA), int(n * 1000 / fps))
                 m = cv2.resize(m, (ancho, alto), interpolation=cv2.INTER_LINEAR)
                 if modo == "flujo":
@@ -240,13 +251,16 @@ def aplicar(entrada, salida, modo, color="#133AE2", cortes=(), saltar=(), ancho=
                     atras = liso
                 elif modo == "video":
                     lleno, entero = detras
-                    atras = lleno.astype(np.float32)
-                    if k > 0:
-                        atras = atras * (1 - k) + vista_entera(lleno, entero) * k
+                    if solo:  # entra el vídeo de golpe y la persona se encoge sobre él: mezclarlo con el original la duplicaría
+                        atras = vista_entera(lleno, entero)
+                    else:
+                        atras = lleno.astype(np.float32)
+                        if k > 0:
+                            atras = atras * (1 - k) + vista_entera(lleno, entero) * k
                 else:
                     atras = desenfocado(frame, m)
                 if modo != "desenfoque":
-                    base = 0.62 if persona == "pequena" else 1.0
+                    base = 0.62 if persona == "pequena" and not solo else 1.0
                     escala = base + (0.55 - base) * k
                     if escala < 0.999:
                         frame, m = encoger(frame, m, escala)

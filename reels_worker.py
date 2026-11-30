@@ -263,7 +263,7 @@ def montar(proyecto, rutas, dst, w=W, h=H, rapido=False):
     # Fondo opcional: {"mode": "color", "color": "#RRGGBB"}. Solo se aplica a los brutos grabados sobre verde.
     cfg = proyecto.get("background") or {}
     fondo = None
-    if cfg.get("mode") == "color" and re.fullmatch(r"#[0-9A-Fa-f]{6}", str(cfg.get("color", ""))):
+    if cfg.get("mode") == "color" and cfg.get("cuando") != "pantalla" and re.fullmatch(r"#[0-9A-Fa-f]{6}", str(cfg.get("color", ""))):
         fondo = "0x" + cfg["color"][1:].upper()
     claves = {b: verde_de_fondo(rutas[b]) for b in {s["bruto"] for s in segs}} if fondo else {}
     if fondo:
@@ -508,7 +508,10 @@ def cambiar_fondo(proyecto, rutas, segs, compo, ancho, alto, borrador, tmp, vide
     color = str(cfg.get("color", ""))
     if modo not in ("desenfoque", "color", "flujo", "video") or (modo == "video" and not video) or (modo == "color" and not re.fullmatch(r"#[0-9A-Fa-f]{6}", color)):
         return compo
-    verdes = {b: bool(verde_de_fondo(rutas[b])) for b in {s["bruto"] for s in segs}} if modo == "color" else {}
+    solo = cfg.get("cuando") == "pantalla"  # el fondo sale únicamente en los ratos de «enseñar pantalla»
+    if solo and not ventanas:
+        return compo
+    verdes = {b: bool(verde_de_fondo(rutas[b])) for b in {s["bruto"] for s in segs}} if modo == "color" and not solo else {}
     cortes, saltar, t = [], [], 0.0
     for s in segs:
         d = float(s["end"]) - float(s["start"])
@@ -519,7 +522,7 @@ def cambiar_fondo(proyecto, rutas, segs, compo, ancho, alto, borrador, tmp, vide
     if len(saltar) == len(segs):
         return compo
     salida = os.path.join(tmp, "fondo.mp4")
-    return fondo.aplicar(compo, salida, modo, color or "#133AE2", cortes, saltar, ancho, alto, FPS, borrador, video, cfg.get("persona"), ventanas)
+    return fondo.aplicar(compo, salida, modo, color or "#133AE2", cortes, saltar, ancho, alto, FPS, borrador, video, cfg.get("persona"), ventanas, solo)
 
 
 def papelera(token, file_id):
