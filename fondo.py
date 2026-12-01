@@ -131,29 +131,50 @@ def desenfocado(frame, m):
     return cv2.resize((num / den) * 0.92, (w, h), interpolation=cv2.INTER_CUBIC)
 
 
+# «Enseñar pantalla» con vídeo propio: tres formas de verlo. Medidas pensadas sobre 1080×1920.
+VISTAS = ("recortada", "ventana", "dividida")
+CORTE = 920 / 1920  # «dividida»: hasta aquí llega la pantalla; debajo, la cámara
+
+
+def _medidas(path):
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation",
+                        "-of", "default=nw=1", path], capture_output=True, text=True, check=True).stdout
+    d = dict(x.split("=", 1) for x in r.split() if "=" in x)
+    w, h = int(d["width"]), int(d["height"])
+    return (h, w) if abs(int(float(d.get("rotation", 0)))) % 180 == 90 else (w, h)
+
+
 class VideoDeFondo:
     """Un vídeo propio detrás: se repite si es corto y va sin su sonido.
 
-    Cada fotograma llega en dos versiones: recortado para llenar la pantalla y entero (para «enseñar pantalla»).
+    Cada fotograma llega en dos versiones: recortado para llenar la pantalla y la capa de «enseñar pantalla».
     """
 
-    def __init__(self, path, w, h, fps):
+    def __init__(self, path, w, h, fps, vista="recortada"):
         self.w, self.h = w, h
-        self.alto_entero = int(h * 0.52) // 2 * 2
+        self.alto_capa = int(h * CORTE) // 2 * 2 if vista == "dividida" else h
+        vw, vh = _medidas(path)
+        if vista == "dividida" and vw / vh < 0.9 * w / self.alto_capa:
+            # Vídeo alto en media pantalla: a todo lo ancho y recortado por arriba y abajo (lo que importa suele ir arriba).
+            capa = f"scale={w}:-2,crop={w}:{self.alto_capa}:0:(ih-oh)*0.1,format=rgba"
+        else:
+            # Entero, sin cortar nada: si no llena el hueco, queda hacia arriba (o centrado en la media pantalla).
+            sitio = "(oh-ih)/2" if vista == "dividida" else "min(oh*0.08\\,oh-ih)"
+            capa = (f"scale={w}:{self.alto_capa}:force_original_aspect_ratio=decrease,format=rgba,"
+                    f"pad={w}:{self.alto_capa}:(ow-iw)/2:{sitio}:color=black@0")
         filtro = (f"[0:v]fps={fps},split[a][b];"
                   f"[a]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},format=rgba[lleno];"
-                  f"[b]scale={w}:{self.alto_entero}:force_original_aspect_ratio=decrease,format=rgba,"
-                  f"pad={w}:{self.alto_entero}:(ow-iw)/2:0:color=black@0[entero];[lleno][entero]vstack,format=rgba[v]")
-        self.tam = w * (h + self.alto_entero) * 4
+                  f"[b]{capa}[capa];[lleno][capa]vstack,format=rgba[v]")
+        self.tam = w * (h + self.alto_capa) * 4
         self.p = subprocess.Popen(["ffmpeg", "-v", "error", "-stream_loop", "-1", "-i", path, "-filter_complex", filtro,
                                    "-map", "[v]", "-f", "rawvideo", "-pix_fmt", "rgba", "-"], stdout=subprocess.PIPE, bufsize=10 ** 8)
 
     def __call__(self, t):
-        """-> (lleno RGB, entero RGBA) del siguiente fotograma."""
+        """-> (lleno RGB, capa RGBA) del siguiente fotograma."""
         b = self.p.stdout.read(self.tam)
         if len(b) < self.tam:
             raise RuntimeError("el vídeo de fondo no se puede leer")
-        todo = np.frombuffer(b, np.uint8).reshape(self.h + self.alto_entero, self.w, 4)
+        todo = np.frombuffer(b, np.uint8).reshape(self.h + self.alto_capa, self.w, 4)
         return todo[:self.h, :, :3], todo[self.h:]
 
     def cerrar(self):
@@ -161,16 +182,73 @@ class VideoDeFondo:
         self.p.wait()
 
 
-def vista_entera(lleno, entero):
-    """El vídeo completo en la parte de arriba, sobre una copia suya borrosa y oscura que llena el resto."""
+def vista_entera(lleno, capa):
+    """La capa (el vídeo sin cortar) sobre una copia borrosa y oscura suya que llena lo que sobre."""
     h, w = lleno.shape[:2]
     chico = cv2.resize(lleno, (w // 8, h // 8), interpolation=cv2.INTER_AREA).astype(np.float32)
     img = cv2.resize(cv2.GaussianBlur(chico, (0, 0), 4) * 0.4, (w, h), interpolation=cv2.INTER_LINEAR)
-    y = int(h * 0.08)
-    zona = img[y:y + entero.shape[0]]
-    a = entero[..., 3:].astype(np.float32) / 255
-    img[y:y + entero.shape[0]] = zona * (1 - a) + entero[..., :3].astype(np.float32) * a
+    zona = img[:capa.shape[0]]
+    a = capa[..., 3:].astype(np.float32) / 255
+    img[:capa.shape[0]] = zona * (1 - a) + capa[..., :3].astype(np.float32) * a
     return img
+
+
+def alto_de_cabeza(m):
+    """Fila donde empieza la persona en la máscara (para encuadrarla); si no se ve, un valor razonable."""
+    filas = np.flatnonzero((m > 0.5).sum(axis=1) > m.shape[1] * 0.04)
+    return int(filas[0]) if len(filas) and filas[0] < m.shape[0] * 0.55 else int(m.shape[0] * 0.2)
+
+
+def en_ventana(atras, frame, cabeza):
+    """La cámara en un recuadro con las esquinas redondeadas, abajo a la izquierda."""
+    h, w = frame.shape[:2]
+    s = w / 1080
+    vw, vh = int(440 * s), int(540 * s)
+    cw = int(w * 0.89)
+    ch = min(h, int(cw * vh / vw))
+    x0, y0 = (w - cw) // 2, max(0, min(h - ch, cabeza - int(90 * s)))
+    chica = cv2.resize(frame[y0:y0 + ch, x0:x0 + cw], (vw, vh), interpolation=cv2.INTER_AREA)
+    forma = np.zeros((vh, vw), np.uint8)
+    borde = np.zeros((vh, vw), np.uint8)
+    r, g = int(40 * s), max(2, int(5 * s))
+    for lienzo, d in ((borde, 0), (forma, g)):
+        radio = max(1, r - d)
+        cv2.rectangle(lienzo, (d + radio, d), (vw - 1 - d - radio, vh - 1 - d), 255, -1)
+        cv2.rectangle(lienzo, (d, d + radio), (vw - 1 - d, vh - 1 - d - radio), 255, -1)
+        for cx in (d + radio, vw - 1 - d - radio):
+            for cy in (d + radio, vh - 1 - d - radio):
+                cv2.circle(lienzo, (cx, cy), radio, 255, -1, cv2.LINE_AA)
+    a, b = forma.astype(np.float32)[..., None] / 255, borde.astype(np.float32)[..., None] / 255
+    x, y = int(48 * s), int(1290 * s)
+    img = np.clip(atras + 0.5, 0, 255).astype(np.uint8)
+    zona = img[y:y + vh, x:x + vw].astype(np.float32)
+    zona = zona * (1 - b) + 255 * b
+    img[y:y + vh, x:x + vw] = np.clip(chica * a + zona * (1 - a) + 0.5, 0, 255).astype(np.uint8)
+    return img
+
+
+def dividida(atras, frame, cabeza):
+    """La pantalla arriba y la cámara abajo, separadas por una línea azul."""
+    h, w = frame.shape[:2]
+    s = w / 1080
+    corte = int(h * CORTE) // 2 * 2
+    alto = h - corte
+    y0 = max(0, min(h - alto, cabeza - int(50 * s)))
+    img = np.clip(atras + 0.5, 0, 255).astype(np.uint8)
+    img[corte:] = frame[y0:y0 + alto]
+    img[corte - int(4 * s):corte + int(4 * s)] = AZUL
+    return img
+
+
+def unir(ventanas, hueco=0.12):
+    """Ratos seguidos se tratan como uno: así el vídeo no vuelve a empezar a mitad ni la persona crece un instante."""
+    r = []
+    for a, b in sorted(ventanas):
+        if r and a <= r[-1][1] + hueco:
+            r[-1] = (r[-1][0], max(r[-1][1], b))
+        else:
+            r.append((a, b))
+    return r
 
 
 def fuerza(t, ventanas, paso=0.35):
@@ -199,15 +277,18 @@ def encoger(frame, m, escala=0.62):
 # ------------------------------------------------------------------ proceso
 
 def aplicar(entrada, salida, modo, color="#133AE2", cortes=(), saltar=(), ancho=1080, alto=1920, fps=30, rapido=False,
-            video=None, persona="normal", ventanas=(), solo=False):
+            video=None, persona="normal", ventanas=(), solo=False, vista="recortada"):
     """entrada -> salida con el fondo cambiado (el sonido se copia tal cual).
 
     cortes: segundos donde cambia de toma (se olvida el recorte anterior). saltar: tramos (desde, hasta) que ya traen
     el fondo puesto (pantalla verde) y se dejan como están. video: el archivo de fondo (modo «video»).
     persona: «pequena» la coloca más pequeña abajo. ventanas: ratos (desde, hasta) de «enseñar pantalla»: la persona
     se hace pequeña y el vídeo de fondo se ve entero. solo: el fondo sale ÚNICAMENTE en esos ratos (fuera de ellos se
-    deja la imagen original) y el vídeo de fondo empieza desde el principio en cada uno.
+    deja la imagen original) y el vídeo de fondo empieza desde el principio en cada uno. vista: cómo se ve «enseñar
+    pantalla» con vídeo propio («recortada», «ventana» o «dividida»).
     """
+    ventanas = unir(ventanas)
+    vista = vista if modo == "video" and vista in VISTAS else "recortada"
     lee = subprocess.Popen(["ffmpeg", "-v", "error", "-i", entrada, "-vf", f"fps={fps},scale={ancho}:{alto},format=rgb24", "-f", "rawvideo", "-"],
                            stdout=subprocess.PIPE, bufsize=10 ** 8)
     escribe = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{ancho}x{alto}", "-r", str(fps), "-i", "-",
@@ -215,8 +296,9 @@ def aplicar(entrada, salida, modo, color="#133AE2", cortes=(), saltar=(), ancho=
                                 "-crf", "20" if rapido else "16", "-pix_fmt", "yuv420p", "-c:a", "copy", salida], stdin=subprocess.PIPE)
     recorte = Recorte()
     flujo = Flujo(ancho, alto) if modo == "flujo" else None
-    propio = VideoDeFondo(video, ancho, alto, fps) if modo == "video" and not solo else None
+    propio = VideoDeFondo(video, ancho, alto, fps, vista) if modo == "video" and not solo else None
     rato = None  # con «solo»: en qué rato de «enseñar pantalla» estamos
+    cabeza = None  # «ventana» y «dividida»: el encuadre se decide al entrar en cada rato y no se mueve
     liso = np.float32([int(color[i:i + 2], 16) for i in (1, 3, 5)]) if modo == "color" else None
     mw, mh = 540, int(round(540 * alto / ancho / 2)) * 2
     pendientes = sorted(c for c in cortes if c > 0)
@@ -236,13 +318,24 @@ def aplicar(entrada, salida, modo, color="#133AE2", cortes=(), saltar=(), ancho=
                 if actual != rato:
                     rato = actual
                     recorte.antes = None
+                    cabeza = None
                     if propio:
                         propio.cerrar()
-                    propio = VideoDeFondo(video, ancho, alto, fps) if modo == "video" and actual is not None else None
+                    propio = VideoDeFondo(video, ancho, alto, fps, vista) if modo == "video" and actual is not None else None
             detras = propio(t) if propio else None  # avanza siempre, para que el fondo no se pare en ningún tramo
             k = fuerza(t, ventanas)
             fuera = solo and rato is None
-            if not fuera and not any(a - 0.5 / fps <= t < z - 0.5 / fps for a, z in saltar):
+            aparte = vista != "recortada" and (rato is not None if solo else k >= 0.5)  # ventana o dividida: sin recortar
+            if not aparte and not solo:
+                cabeza = None
+            if aparte:
+                if cabeza is None:
+                    m = recorte(cv2.resize(frame, (mw, mh), interpolation=cv2.INTER_AREA), int(n * 1000 / fps))
+                    cabeza = int(alto_de_cabeza(m) * alto / mh)
+                    recorte.antes = None
+                componer = en_ventana if vista == "ventana" else dividida
+                frame = componer(vista_entera(*detras), frame, cabeza)
+            elif not fuera and not any(a - 0.5 / fps <= t < z - 0.5 / fps for a, z in saltar):
                 m = recorte(cv2.resize(frame, (mw, mh), interpolation=cv2.INTER_AREA), int(n * 1000 / fps))
                 m = cv2.resize(m, (ancho, alto), interpolation=cv2.INTER_LINEAR)
                 if modo == "flujo":
@@ -261,7 +354,8 @@ def aplicar(entrada, salida, modo, color="#133AE2", cortes=(), saltar=(), ancho=
                     atras = desenfocado(frame, m)
                 if modo != "desenfoque":
                     base = 0.62 if persona == "pequena" and not solo else 1.0
-                    escala = base + (0.55 - base) * k
+                    chica = 0.48 if modo == "video" else 0.55
+                    escala = base + (chica - base) * k
                     if escala < 0.999:
                         frame, m = encoger(frame, m, escala)
                 a = m[..., None]

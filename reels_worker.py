@@ -379,7 +379,7 @@ def corregir(palabras, fixes):
     return out
 
 
-def subtitulos(proyecto, palabras, plan, dst, total=None, pantallas=()):
+def subtitulos(proyecto, palabras, plan, dst, total=None, pantallas=(), sitio_pantalla=None):
     cfg = proyecto.get("subtitles", {})
     marca = cfg.get("style") == "marca"
     destacar = {_limpia(x) for x in cfg.get("highlight") or []}
@@ -424,6 +424,8 @@ def subtitulos(proyecto, palabras, plan, dst, total=None, pantallas=()):
             partes.append("{\\c" + MAGENTA_ASS + "}" + t + "{\\c&HFFFFFF&}" if limpia in destacar else t)
         animacion = r"\fad(120,80)" if marca else r"\fad(40,0)\t(0,90,\fscx108\fscy108)\t(90,160,\fscx100\fscy100)"
         donde = "\\an2\\pos(540,1580)" if any(a < y and b > x for x, y in gigante) else sitio
+        if sitio_pantalla and any(x <= (a + b) / 2 < y for x, y in pantallas):
+            donde = sitio_pantalla  # mientras se enseña la pantalla, donde no tapen ni la pantalla ni la cara
         efecto = "{" + donde + letra + animacion + "}"
         lineas.append(f"Dialogue: 1,{ts(a)},{ts(b)},{'Marca' if marca else 'Main'},,0,0,0,,{efecto}" + " ".join(partes))
     pasos = [str(x) for x in (cfg.get("pasos") or [])] if marca else []
@@ -501,6 +503,15 @@ def revisar(proyecto, segs, plan, compo):
     return avisos
 
 
+# Dónde van los subtítulos mientras se enseña la pantalla, según la forma elegida.
+SUBTITULOS_EN_PANTALLA = {"recortada": "\\an2\\pos(540,1205)", "ventana": "\\an2\\pos(540,1270)", "dividida": "\\an5\\pos(540,925)"}
+
+
+def vista_de_pantalla(proyecto):
+    vista = (proyecto.get("background") or {}).get("vista")
+    return vista if vista in fondo.VISTAS else "recortada"
+
+
 def cambiar_fondo(proyecto, rutas, segs, compo, ancho, alto, borrador, tmp, video=None, ventanas=()):
     """Pone el fondo elegido detrás de la persona. Con «color», lo grabado en verde ya lo ha resuelto el montaje."""
     cfg = proyecto.get("background") or {}
@@ -522,7 +533,7 @@ def cambiar_fondo(proyecto, rutas, segs, compo, ancho, alto, borrador, tmp, vide
     if len(saltar) == len(segs):
         return compo
     salida = os.path.join(tmp, "fondo.mp4")
-    return fondo.aplicar(compo, salida, modo, color or "#133AE2", cortes, saltar, ancho, alto, FPS, borrador, video, cfg.get("persona"), ventanas, solo)
+    return fondo.aplicar(compo, salida, modo, color or "#133AE2", cortes, saltar, ancho, alto, FPS, borrador, video, cfg.get("persona"), ventanas, solo, vista_de_pantalla(proyecto))
 
 
 def papelera(token, file_id):
@@ -580,7 +591,9 @@ def renderizar(job, token, folder, tmp):
     vf = []
     if proyecto.get("subtitles", {}).get("enabled", True):
         ass = os.path.join(tmp, "subs.ass")
-        subtitulos(proyecto, palabras_montaje(proyecto, segs), plan, ass, duracion(compo), pantallas)
+        con_pantalla = detras.get("mode") == "video" and video_fondo
+        subtitulos(proyecto, palabras_montaje(proyecto, segs), plan, ass, duracion(compo), pantallas,
+                   SUBTITULOS_EN_PANTALLA[vista_de_pantalla(proyecto)] if con_pantalla else None)
         vf = ["-vf", f"subtitles={ass}:fontsdir={FUENTES}"]
     run(["ffmpeg", "-loglevel", "error", "-y", "-i", base, "-i", sonido_final, "-map", "0:v", "-map", "1:a", *vf,
          "-c:v", "libx264", "-preset", "ultrafast" if borrador else "medium", "-crf", "26" if borrador else "19", "-pix_fmt", "yuv420p", "-c:a", "copy",
