@@ -323,6 +323,8 @@ def plan_de_efectos(proyecto, segs):
         if a is None or b is None or b - a < 0.3:
             continue
         d = {k: v for k, v in e.items() if k not in ("bruto", "start", "end", "id") and v not in (None, "")}
+        if d.get("fx") == "photo-pop":
+            d["_bruto"] = e["bruto"]
         d.update(start=round(a, 3), end=round(b, 3))
         if "ticks" in d:  # los ticks vienen en segundos del bruto
             crudos = d["ticks"] if isinstance(d["ticks"], (list, tuple)) else re.split(r"[|,;\s]+", str(d["ticks"]).strip("[] "))
@@ -572,6 +574,24 @@ def renderizar(job, token, folder, tmp):
             raise RuntimeError(f"No he podido usar el vídeo de fondo «{elegido.get('name', '')}»: {e}") from None
     pantallas = ratos_de_pantalla(plan, duracion(compo))
     plan = [e for e in plan if e["fx"] != "pantalla"]  # no es un efecto de fx.py: lo resuelve el fondo
+    for d in plan:  # la foto de portada se busca solo en tu bruto y fuera de los ratos con fondo (ahí se ve la pantalla, no tú)
+        if d["fx"] == "photo-pop":
+            br, off, rs = d.pop("_bruto", 0), 0.0, []
+            for s in segs:
+                dur_ = float(s["end"]) - float(s["start"])
+                if s["bruto"] == br and dur_ > 0.8:
+                    rs.append([off + 0.3, off + dur_ - 0.3])
+                off += dur_
+            for pa, pb in pantallas:
+                nuevos = []
+                for a, b in rs:
+                    if pb <= a or pa >= b:
+                        nuevos.append([a, b])
+                    else:
+                        if pa - 0.3 > a: nuevos.append([a, pa - 0.3])
+                        if pb + 0.3 < b: nuevos.append([pb + 0.3, b])
+                rs = nuevos
+            d["ok"] = "|".join(f"{a:.2f}-{b:.2f}" for a, b in rs)
     compo = cambiar_fondo(proyecto, rutas, segs, compo, ancho, alto, borrador, tmp, video_fondo, pantallas)
     base = compo
     if plan:

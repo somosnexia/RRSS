@@ -2193,6 +2193,7 @@ class Fx:
     def __init__(self, d, fps):
         self.name = d['fx']; self.start = float(d['start']); self.end = float(d['end']); self.d = max(0.05, self.end - self.start)
         self.o = {k: v for k, v in d.items() if k not in ('fx', 'start', 'end')}; self.state = {}; self.cards = []
+        self.ok = [tuple(float(x) for x in r.split('-')) for r in str(self.o.get('ok', '')).split('|') if r.count('-') == 1]  # (photo-pop) ratos donde buscar la foto
 
 
 def load_cards(folder, thumbs):
@@ -2240,7 +2241,8 @@ def main():
     aw = 540 if sw <= sh else int(round(540 * sw / sh / 2)) * 2; ah = int(round(aw * sh / sw / 2)) * 2
     fxs = [Fx(d, fps) for d in plan]
     pops = [f for f in fxs if f.name == 'photo-pop']
-    inwin = lambda t: any(f.start - 0.5 <= t < f.end + 0.5 or (f.name == 'photo-pop' and f.start <= t < f.start + float(f.o.get('scan', 120))) for f in fxs)
+    cand = lambda f, t: any(a <= t <= b for a, b in f.ok) if f.ok else f.start <= t < f.start + float(f.o.get('scan', 120))
+    inwin = lambda t: any(f.start - 0.5 <= t < f.end + 0.5 or (f.name == 'photo-pop' and cand(f, t)) for f in fxs)
     print(f'Pass 1: tracking you ({len(fxs)} effect{"s" * (len(fxs) > 1)})...', flush=True)
     trk = Tracker(aw, ah); masks, faces, thumbs = {}, [], []
     n_thumb = 10; thumb_at = {int(dur * fps * (j + 0.5) / n_thumb) for j in range(n_thumb)}
@@ -2250,7 +2252,7 @@ def main():
         if inwin(t):
             m, f = trk(fr_, int(t * 1000)); masks[i] = m; faces.append(f)
             for pf in pops:
-                if f is not None and pf.start <= t < pf.start + float(pf.o.get('scan', 120)):
+                if f is not None and cand(pf, t):
                     x0_, y0_, r_ = int(max(0, f[0] - f[2] * 1.2)), int(max(0, f[1] - f[2] * 1.4)), int(f[2] * 2.4)
                     crop = cv2.cvtColor(np.ascontiguousarray(fr_[y0_:y0_ + int(r_ * 1.3), x0_:x0_ + r_]), cv2.COLOR_RGB2GRAY)
                     if crop.size < 400: continue
