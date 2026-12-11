@@ -9,7 +9,7 @@ List them:     python fx.py --list
 import argparse, json, math, os, random, subprocess, sys
 import numpy as np
 import cv2
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import ImageChops, Image, ImageDraw, ImageFont, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT = {k: os.path.join(ROOT, 'fonts', v) for k, v in {
@@ -1238,7 +1238,9 @@ def fx_checklist(c, e):
     n = len(rows); cw = W * 0.9; rh = 104 * u; hh = 120 * u; chh = hh + rh * n + 26 * u
     y0 = min(max(c.fy + c.fw * 1.35, H * 0.42), H * 0.93 - chh); cy = y0 + chh / 2 + (1 - ease_out(c.lt / 0.35)) * H * 0.12
     span = max(0.4, e.d - 0.55); done_at = [0.3 + span * (i + 1) / n for i in range(n)]
-    g = glass(c, cw, chh, 40 * u, W / 2, cy, amt=0.78, tint=(14, 13, 16), blur=int(30 * u)); d = ImageDraw.Draw(g)
+    g = glass(c, cw, chh, 40 * u, W / 2, cy, amt=0.78, tint=(14, 13, 16), blur=int(30 * u))
+    shade = Image.new('RGBA', g.size, (12, 12, 16, int(255 * float(e.o.get('opacity', 0.62)))))  # base oscura: el cristal se nota y el texto se lee
+    shade.putalpha(ImageChops.multiply(shade.getchannel('A'), g.getchannel('A'))); g = Image.alpha_composite(g, shade); d = ImageDraw.Draw(g)
     sx, sy = 44 * u, hh / 2
     for a in range(4):
         ang = a * math.pi / 2 + math.pi / 4
@@ -1263,6 +1265,39 @@ def fx_checklist(c, e):
         d.text((x + 48 * u, y), txt, font=font('uib', 40 * u), fill=fc, anchor='lm')
         d.text((cw - 36 * u, y), meta, font=font('mono', 28 * u), fill=mc, anchor='rm')
     place(c, shadowed(g, 24, 12, 120), W / 2, cy, 1, 0, al * clamp(c.lt / 0.12), guard=True)
+
+
+@effect('photo-pop', 'a still cut from your best frame pops in as a photo card with the title on top')
+def fx_photo_pop(c, e):
+    W, H = c.W, c.H; u = W / 1080
+    ph = e.state.get('photo')
+    if ph is None: return
+    al = fade(c, e, 0.25); k = ease_back(c.lt / 0.5); q = clamp(c.lt / 0.2)
+    c.img = c.img * (1 - 0.55 * q * al)  # el vídeo se apaga detrás de la foto
+    if 'card' not in e.state:
+        cw = int(W * 0.72); ch = int(cw * 1.25); pad = int(16 * u); rad = int(30 * u)
+        card = rrect(cw + 2 * pad, ch + 2 * pad, rad + pad, (255, 255, 255, 255))
+        im = ph.resize((cw, ch), Image.LANCZOS).convert('RGBA'); m = Image.new('L', (cw, ch), 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, cw - 1, ch - 1], rad, fill=255); im.putalpha(m)
+        g = Image.new('RGBA', (cw, ch), (0, 0, 0, 0)); gd = ImageDraw.Draw(g)
+        for y in range(int(ch * 0.45), ch): gd.line([(0, y), (cw, y)], fill=(8, 8, 14, int(215 * max(0.0, (y - ch * 0.45) / (ch * 0.55)) ** 1.4)))
+        gm = Image.new('L', (cw, ch), 0); ImageDraw.Draw(gm).rounded_rectangle([0, 0, cw - 1, ch - 1], rad, fill=255); g.putalpha(ImageChops.multiply(g.getchannel('A'), gm))
+        im = Image.alpha_composite(im, g); card.alpha_composite(im, (pad, pad))
+        lines = [x.strip() for x in str(e.o.get('text', '')).split('|') if x.strip()]
+        if len(lines) == 1:
+            import textwrap
+            lines = textwrap.wrap(lines[0], 20) or lines
+        lab = [fit_text(l, cw * 0.86, 'bold', start=int(82 * u), fill=(255, 255, 255), stroke=int(3 * u), stroke_fill=(10, 10, 16)) for l in lines]
+        sub = e.o.get('sub')
+        sl = text_img(str(sub), 34 * u, 'uib', (255, 255, 255), shadow=5) if sub else None
+        tot = sum(x.height * 0.82 for x in lab) + (sl.height if sl else 0); y = pad + ch - tot - 22 * u
+        if sl: card.alpha_composite(sl, (pad + (cw - sl.width) // 2, int(y + sum(x.height * 0.82 for x in lab) + 4 * u)))
+        for x in lab:
+            card.alpha_composite(x, (pad + (cw - x.width) // 2, int(y))); y += x.height * 0.82
+        e.state['card'] = card; e.state['ch'] = ch
+    rise = (1 - ease_out(c.lt / 0.5)) * H * 0.10; rot = -7 + 4 * ease_out(c.lt / 0.7)
+    place(c, shadowed(e.state['card'], 26, 16, 170), W / 2, H * 0.46 + rise, 0.5 + 0.5 * k, rot, al * clamp(c.lt / 0.08))
+    fl = clamp(1 - c.lt / 0.22) * 0.55 * al
+    if fl > 0: c.img = c.img * (1 - fl) + fl
 
 
 def np_thumb(c, w, h):
@@ -2128,9 +2163,9 @@ class Tracker:
         if self.prev is not None: m = 0.65 * m + 0.35 * self.prev
         self.prev = m
         _, f = self.fd.detect(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
-        face = None
+        face = None; self.lm = None
         if f is not None and len(f):
-            r = max(f, key=lambda r: r[2] * r[3] * r[-1]); face = (r[0] + r[2] / 2, r[1] + r[3] / 2, r[2])
+            r = max(f, key=lambda r: r[2] * r[3] * r[-1]); face = (r[0] + r[2] / 2, r[1] + r[3] / 2, r[2]); self.lm = np.array(r[4:14], np.float32).reshape(5, 2)
         else:
             rows = np.where((m > 0.5).sum(1) > m.shape[1] * 0.01)[0]
             if len(rows):
@@ -2204,7 +2239,8 @@ def main():
     else: H = a.width; W = int(round(a.width * sw / sh / 2)) * 2
     aw = 540 if sw <= sh else int(round(540 * sw / sh / 2)) * 2; ah = int(round(aw * sh / sw / 2)) * 2
     fxs = [Fx(d, fps) for d in plan]
-    inwin = lambda t: any(f.start - 0.5 <= t < f.end + 0.5 for f in fxs)
+    pops = [f for f in fxs if f.name == 'photo-pop']
+    inwin = lambda t: any(f.start - 0.5 <= t < f.end + 0.5 or (f.name == 'photo-pop' and f.start <= t < f.start + float(f.o.get('scan', 120))) for f in fxs)
     print(f'Pass 1: tracking you ({len(fxs)} effect{"s" * (len(fxs) > 1)})...', flush=True)
     trk = Tracker(aw, ah); masks, faces, thumbs = {}, [], []
     n_thumb = 10; thumb_at = {int(dur * fps * (j + 0.5) / n_thumb) for j in range(n_thumb)}
@@ -2213,12 +2249,33 @@ def main():
         if i in thumb_at: thumbs.append(Image.fromarray(fr_.copy()))
         if inwin(t):
             m, f = trk(fr_, int(t * 1000)); masks[i] = m; faces.append(f)
+            for pf in pops:
+                if f is not None and pf.start <= t < pf.start + float(pf.o.get('scan', 120)):
+                    x0_, y0_, r_ = int(max(0, f[0] - f[2] * 1.2)), int(max(0, f[1] - f[2] * 1.4)), int(f[2] * 2.4)
+                    crop = cv2.cvtColor(np.ascontiguousarray(fr_[y0_:y0_ + int(r_ * 1.3), x0_:x0_ + r_]), cv2.COLOR_RGB2GRAY)
+                    if crop.size < 400: continue
+                    lm = trk.lm; fro = 0.0
+                    if lm is not None:  # de frente a cámara: ojos a la misma altura, nariz entre los ojos y a media distancia boca-ojos
+                        re, le, no, rm, lmo = lm; dist = max(1.0, abs(le[0] - re[0]))
+                        yaw = abs(no[0] - (re[0] + le[0]) / 2) / dist; roll = abs(le[1] - re[1]) / dist
+                        mid = (rm[1] + lmo[1]) / 2; pit = abs((no[1] - (re[1] + le[1]) / 2) / max(1.0, mid - (re[1] + le[1]) / 2) - 0.55)
+                        fro = max(0.0, 1.0 - 2.2 * yaw - 2.0 * roll - 1.6 * pit)
+                    sc_ = (cv2.Laplacian(crop, cv2.CV_64F).var() ** 0.5) * (f[2] / aw) ** 0.5 * (1.0 - 0.6 * abs(f[0] / aw - 0.5)) * (0.15 + fro) ** 2  # nítida, grande, centrada y de frente
+                    if sc_ > pf.state.get('best', (-1, 0))[0]: pf.state['best'] = (sc_, i)
         else:
             faces.append(None); trk.prev = None
     sm = smooth(faces, fps)
     if sm is None: sm = np.tile([aw / 2, ah * 0.33, aw * 0.15], (len(faces), 1))
     for f in fxs:
         if f.name in CARD_FX: f.cards = load_cards(f.o.get('images'), thumbs)
+    for pf in pops:
+        bi = pf.state.get('best', (0, int(pf.start * fps)))[1]; sc0 = W / aw
+        cap = cv2.VideoCapture(src); cap.set(cv2.CAP_PROP_POS_MSEC, bi / fps * 1000); ok, fr0 = cap.read(); cap.release()
+        if not ok: continue
+        fr0 = cv2.cvtColor(cv2.resize(fr0, (W, H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+        fx0, fy0, fw0 = sm[min(bi, len(sm) - 1)] * np.array([sc0, sc0, sc0]); cw0 = fw0 * 4.4; ch0 = cw0 * 1.25
+        x0 = int(np.clip(fx0 - cw0 / 2, 0, max(0, W - cw0))); y0 = int(np.clip(fy0 - ch0 * 0.30, 0, max(0, H - ch0)))
+        pf.state['photo'] = Image.fromarray(fr0[y0:int(y0 + ch0), x0:int(x0 + cw0)]); print(f'photo-pop: mejor fotograma en {bi / fps:.2f}s', flush=True)
     stills = sorted({int(round(float(s) * fps)) for s in a.still.split(',')}) if a.still else None
     enc = None
     if not stills:

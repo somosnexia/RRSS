@@ -34,7 +34,7 @@ SECRET = os.environ["NEXIA_WORKER_SECRET"]
 W, H, FPS = 1080, 1920, 30
 
 # Efectos que ya muestran el texto en pantalla: mientras están activos no se ponen subtítulos.
-OCULTA_SUBS = {"timeline", "reject-stamp", "checklist", "comment-box", "todo", "split-headline", "headline-box",
+OCULTA_SUBS = {"photo-pop", "timeline", "reject-stamp", "checklist", "comment-box", "todo", "split-headline", "headline-box",
                "cover-star", "red-collage", "led-sign", "messages", "the-bill", "tier-list", "uninstall", "apple-toggles"}
 MAGENTA_ASS = "&H6E20E0&"  # #E0206E en BGR
 
