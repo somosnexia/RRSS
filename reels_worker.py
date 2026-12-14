@@ -463,14 +463,14 @@ def subtitulos(proyecto, palabras, plan, dst, total=None, pantallas=(), sitio_pa
             lineas.append(f"Dialogue: 1,{ts(a0)},{ts(b0)},Rotulo,,0,0,0,,"
                           r"{\an8\pos(540,300)\fs64\fad(250,150)}" + "     ".join(trozos))
     if marca and total:
-        # Rótulo de marca: «somosnexia» discreto arriba al abrir y, al cerrar, un velo suave con el nombre centrado.
+        # Rótulo de marca: «somosnexia» discreto arriba al abrir y, al cerrar, un velo suave con el nombre arriba, sin cruzar la cara.
         lineas.append(f"Dialogue: 1,{ts(0.3)},{ts(2.3)},Rotulo,,0,0,0,,"
                       r"{\an8\pos(540,210)\fad(500,500)}somosnexia")
         t0 = max(total - 2.6, 0)
         lineas.append(f"Dialogue: 0,{ts(t0)},{ts(total)},Velo,,0,0,0,,"
                       r"{\p1\pos(0,0)\1c&H000000&\1a&H66&\fad(600,0)}m 0 0 l 1080 0 1080 1920 0 1920{\p0}")
         lineas.append(f"Dialogue: 1,{ts(t0 + 0.2)},{ts(total)},Cierre,,0,0,0,,"
-                      r"{\an5\pos(540,900)\fad(600,0)}somosnexia")
+                      r"{\an5\pos(540,300)\fad(600,0)}somosnexia")
     cab = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
