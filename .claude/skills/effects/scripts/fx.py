@@ -453,7 +453,7 @@ def comment_bar(c, e):
     elif c.lt < post_t: d.text((bh * 0.95, bh / 2), 'Add a comment...', font=f, fill=(150, 150, 150, 255), anchor='lm')
     d.text((bw - bh * 0.4, bh / 2), 'Post', font=f, fill=((0, 149, 246, 255) if typed else (180, 210, 240, 255)), anchor='rm')
     al = clamp((e.d - c.lt) / 0.2)
-    place(c, shadowed(im, 14, 6, 100), c.W / 2, y, alpha=al, guard=True)
+    place(c, shadowed(im, 14, 6, 100), c.W / 2, y, alpha=al)
     if c.lt >= post_t:
         k = ease_back((c.lt - post_t) / 0.3)
         b = rrect(int(c.W * 0.52), int(bh * 0.85), bh * 0.3, (255, 255, 255, 240)); bd = ImageDraw.Draw(b)
@@ -462,7 +462,7 @@ def comment_bar(c, e):
         hk = ease_back((c.lt - post_t - 0.3) / 0.3)
         if hk > 0:
             hh = heart(bh * 0.4 * hk); b.alpha_composite(hh, (int(b.width - bh * 0.3 - hh.width), int(b.height / 2 - hh.height / 2)))
-        place(c, shadowed(b, 12, 5, 90), c.W * 0.07 + b.width / 2, y - bh * 1.05, 0.7 + 0.3 * k, 0, al * clamp((c.lt - post_t) / 0.1), guard=True)
+        place(c, shadowed(b, 12, 5, 90), c.W * 0.07 + b.width / 2, y - bh * 1.05, 0.7 + 0.3 * k, 0, al * clamp((c.lt - post_t) / 0.1))
 
 
 @effect('tap', 'a Follow button pops up and flips to Following')
