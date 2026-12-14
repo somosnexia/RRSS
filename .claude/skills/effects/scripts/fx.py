@@ -1530,7 +1530,8 @@ def comment_sheet(c, e):
 @effect('comment-box', 'an Instagram comments sheet above your head types your word, posts it, gets a heart and your reply')
 def fx_comment_box(c, e):
     if 'sitio' not in e.state:  # la hoja va sobre la cabeza y detrás de ti: si no cabe se queda tapada, así que va la barra de abajo
-        e.state['sitio'] = c.fy - c.fw * 0.5 >= c.H * 0.02 + 450 * c.W / 1080 * 0.8
+        filas = np.where(c.m.mean(axis=1) > 0.08)[0]  # dónde empieza de verdad la persona (pelo incluido)
+        e.state['sitio'] = bool(len(filas) == 0 or filas[0] >= 450 * c.W / 1080 * 0.7)
     (comment_bar if e.o.get('look') == 'bar' or not e.state['sitio'] else comment_sheet)(c, e)
 
 
