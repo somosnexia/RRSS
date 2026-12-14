@@ -446,19 +446,19 @@ def comment_bar(c, e):
     slide = ease_out(c.lt / 0.3); y = c.H * 0.8 + (1 - slide) * c.H * 0.25
     type_t, post_t = 0.35, 0.35 + 0.08 * len(word) + 0.25
     typed = word[:int(clamp((c.lt - type_t) / (0.08 * len(word))) * len(word) + 0.001)] if c.lt < post_t else ''
-    im = rrect(bw, bh, bh / 2, (255, 255, 255, 245)); d = ImageDraw.Draw(im)
+    im = rrect(bw, bh, bh / 2, (255, 255, 255, 255)); d = ImageDraw.Draw(im)
     r = bh * 0.32; d.ellipse([bh * 0.2, bh / 2 - r, bh * 0.2 + 2 * r, bh / 2 + r], fill=(214, 41, 118, 255))
     f = font('ui', bh * 0.3)
     if typed: d.text((bh * 0.95, bh / 2), typed + ('|' if int(c.lt * 4) % 2 else ''), font=f, fill=INK + (255,), anchor='lm')
     elif c.lt < post_t: d.text((bh * 0.95, bh / 2), 'Add a comment...', font=f, fill=(150, 150, 150, 255), anchor='lm')
     d.text((bw - bh * 0.4, bh / 2), 'Post', font=f, fill=((0, 149, 246, 255) if typed else (180, 210, 240, 255)), anchor='rm')
-    al = clamp((e.d - c.lt) / 0.2)
+    al = 1.0  # opaca hasta el final: es la llamada a comentar
     place(c, shadowed(im, 14, 6, 100), c.W / 2, y, alpha=al)
     if c.lt >= post_t:
         k = ease_back((c.lt - post_t) / 0.3)
-        b = rrect(int(c.W * 0.52), int(bh * 0.85), bh * 0.3, (255, 255, 255, 240)); bd = ImageDraw.Draw(b)
+        b = rrect(int(c.W * 0.52), int(bh * 0.85), bh * 0.3, (255, 255, 255, 255)); bd = ImageDraw.Draw(b)
         bd.text((bh * 0.3, b.height * 0.32), 'tú', font=font('ui', bh * 0.2), fill=(120, 120, 120, 255), anchor='lm')
-        bd.text((bh * 0.3, b.height * 0.66), word, font=font('ui', bh * 0.3), fill=INK + (255,), anchor='lm')
+        bd.text((bh * 0.3, b.height * 0.66), word, font=font('uib', bh * 0.42), fill=INK + (255,), anchor='lm')
         hk = ease_back((c.lt - post_t - 0.3) / 0.3)
         if hk > 0:
             hh = heart(bh * 0.4 * hk); b.alpha_composite(hh, (int(b.width - bh * 0.3 - hh.width), int(b.height / 2 - hh.height / 2)))
