@@ -1235,7 +1235,7 @@ def fx_checklist(c, e):
     W, H = c.W, c.H; u = W / 1080; al = fade(c, e)
     rows = [x.split('::') for x in e.o.get('text', 'Found your face::every frame|Cut you out of the room::AI mask|Put the text behind you::depth|'
                                         'Graded the colour::warm|Rendered in 4K::2160p').split('|')]
-    n = len(rows); cw = W * 0.9; rh = 104 * u; hh = 120 * u; chh = hh + rh * n + 26 * u
+    n = len(rows); cw = W * 0.9; rh = 90 * u; hh = 108 * u; chh = hh + rh * n + 26 * u
     y0 = min(max(c.fy + c.fw * 1.35, H * 0.42), H * 0.93 - chh); cy = y0 + chh / 2 + (1 - ease_out(c.lt / 0.35)) * H * 0.12
     span = max(0.4, e.d - 0.55); done_at = [0.3 + span * (i + 1) / n for i in range(n)]
     g = glass(c, cw, chh, 40 * u, W / 2, cy, amt=0.78, tint=(14, 13, 16), blur=int(30 * u))
@@ -1262,9 +1262,9 @@ def fx_checklist(c, e):
             d.arc([x - r_, y - r_, x + r_, y + r_], a0, a0 + 100, fill=(217, 119, 87, 255), width=int(5 * u)); fc, mc = (255, 255, 255, 255), (170, 170, 176, 255)
         else:
             d.ellipse([x - r_, y - r_, x + r_, y + r_], outline=(255, 255, 255, 60), width=int(4 * u)); fc, mc = (255, 255, 255, 110), (170, 170, 176, 90)
-        d.text((x + 48 * u, y), txt, font=font('uib', 40 * u), fill=fc, anchor='lm')
+        d.text((x + 48 * u, y), txt, font=font('uib', 38 * u), fill=fc, anchor='lm')
         d.text((cw - 36 * u, y), meta, font=font('mono', 28 * u), fill=mc, anchor='rm')
-    place(c, shadowed(g, 24, 12, 120), W / 2, cy, 1, 0, al * clamp(c.lt / 0.12), guard=True)
+    place(c, shadowed(g, 24, 12, 120), W / 2, cy, 1, 0, al * clamp(c.lt / 0.12))  # por delante: debajo de la barbilla no tapa la cara y se lee entera
 
 
 @effect('photo-pop', 'a still cut from your best frame pops in as a photo card with the title on top')
@@ -1529,7 +1529,9 @@ def comment_sheet(c, e):
 
 @effect('comment-box', 'an Instagram comments sheet above your head types your word, posts it, gets a heart and your reply')
 def fx_comment_box(c, e):
-    (comment_bar if e.o.get('look') == 'bar' else comment_sheet)(c, e)
+    if 'sitio' not in e.state:  # la hoja va sobre la cabeza y detrás de ti: si no cabe se queda tapada, así que va la barra de abajo
+        e.state['sitio'] = c.fy - c.fw * 0.5 >= c.H * 0.02 + 450 * c.W / 1080 * 0.8
+    (comment_bar if e.o.get('look') == 'bar' or not e.state['sitio'] else comment_sheet)(c, e)
 
 
 # ---------- pack 3: showcase effects (added 23 Oct 2026) ----------

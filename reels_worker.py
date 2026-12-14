@@ -303,6 +303,18 @@ def a_linea_de_tiempo(segs, bruto, t):
     return None
 
 
+def tramo_en_linea(segs, bruto, ini, fin):
+    """Parte de [ini, fin] de un bruto que queda en el montaje. Al afinar los cortes los bordes se mueven unas décimas:
+    un efecto pegado a un corte se recorta, no se pierde."""
+    off, dentro = 0.0, []
+    for s in segs:
+        a, b = float(s["start"]), float(s["end"])
+        if s["bruto"] == bruto and min(fin, b) - max(ini, a) > 0:
+            dentro.append((off + max(ini, a) - a, off + min(fin, b) - a))
+        off += b - a
+    return (dentro[0][0], dentro[-1][1]) if dentro else (None, None)
+
+
 def ratos_de_pantalla(plan, total):
     """Los ratos de «enseñar pantalla», juntando los que casi se tocan (para no crecer y encoger en medio segundo)."""
     ratos = []
@@ -318,9 +330,8 @@ def ratos_de_pantalla(plan, total):
 def plan_de_efectos(proyecto, segs):
     plan = []
     for e in proyecto.get("effects", []):
-        a = a_linea_de_tiempo(segs, e["bruto"], float(e["start"]))
-        b = a_linea_de_tiempo(segs, e["bruto"], float(e["end"]))
-        if a is None or b is None or b - a < 0.3:
+        a, b = tramo_en_linea(segs, e["bruto"], float(e["start"]), float(e["end"]))
+        if a is None or b - a < 0.3:
             continue
         d = {k: v for k, v in e.items() if k not in ("bruto", "start", "end", "id") and v not in (None, "")}
         if d.get("fx") == "photo-pop":
@@ -488,9 +499,8 @@ def revisar(proyecto, segs, plan, compo):
     """Lo que conviene mirar antes de dar el reel por bueno, medido por el programa (sin IA)."""
     avisos = []
     for e in proyecto.get("effects", []):
-        a = a_linea_de_tiempo(segs, e["bruto"], float(e["start"]))
-        b = a_linea_de_tiempo(segs, e["bruto"], float(e["end"]))
-        if a is None or b is None or b - a < 0.3:
+        a, b = tramo_en_linea(segs, e["bruto"], float(e["start"]), float(e["end"]))
+        if a is None or b - a < 0.3:
             avisos.append(f"El efecto «{e['fx']}» no ha salido: su momento está cortado o es demasiado corto.")
     # Imagen congelada y silencios largos, medidos sobre el montaje (los efectos que paran la imagen no cuentan).
     r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", compo, "-vf", "freezedetect=n=-60dB:d=0.7",
