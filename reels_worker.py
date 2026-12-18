@@ -402,9 +402,14 @@ def subtitulos(proyecto, palabras, plan, dst, total=None, pantallas=(), sitio_pa
     letra = "" if escala == 1.0 else "\\fs%d" % round((72 if marca else 70) * escala)
     sitio = {"arriba": "\\an8\\pos(540,430)", "centro": "\\an5\\pos(540,1150)", "abajo": "\\an2\\pos(540,1580)"}.get(
         cfg.get("posicion"), "\\an2\\pos(540,1580)" if marca else "\\an2\\pos(540,1360)")
+    # Altura libre (0 = arriba del todo, 1 = abajo del todo): la que Pilar arrastra en el panel. Manda sobre «posicion».
+    altura = cfg.get("altura")
+    libre = isinstance(altura, (int, float)) and not isinstance(altura, bool) and 0.03 <= altura <= 0.97
+    if libre:
+        sitio = "\\an5\\pos(540,%d)" % round(altura * 1920)
     ocultar = [(e["start"], e["end"]) for e in plan if e["fx"] in OCULTA_SUBS]
     # La palabra gigante ocupa la parte alta: mientras está, los subtítulos de «arriba» bajan.
-    gigante = ([(e["start"], e["end"]) for e in plan if e["fx"] == "backdrop-word"] + list(pantallas)) if cfg.get("posicion") == "arriba" else []
+    gigante = ([(e["start"], e["end"]) for e in plan if e["fx"] == "backdrop-word"] + list(pantallas)) if (cfg.get("posicion") == "arriba" and not libre) else []
     limpias = corregir(palabras, cfg.get("fixes") or {})
     trozos, cur = [], []
     for w in limpias:
@@ -437,7 +442,7 @@ def subtitulos(proyecto, palabras, plan, dst, total=None, pantallas=(), sitio_pa
             partes.append("{\\c" + MAGENTA_ASS + "}" + t + "{\\c&HFFFFFF&}" if limpia in destacar else t)
         animacion = r"\fad(120,80)" if marca else r"\fad(40,0)\t(0,90,\fscx108\fscy108)\t(90,160,\fscx100\fscy100)"
         donde = "\\an2\\pos(540,1580)" if any(a < y and b > x for x, y in gigante) else sitio
-        if sitio_pantalla and any(x <= (a + b) / 2 < y for x, y in pantallas):
+        if sitio_pantalla and not libre and any(x <= (a + b) / 2 < y for x, y in pantallas):
             donde = sitio_pantalla  # mientras se enseña la pantalla, donde no tapen ni la pantalla ni la cara
         efecto = "{" + donde + letra + animacion + "}"
         lineas.append(f"Dialogue: 1,{ts(a)},{ts(b)},{'Marca' if marca else 'Main'},,0,0,0,,{efecto}" + " ".join(partes))
