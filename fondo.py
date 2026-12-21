@@ -136,6 +136,13 @@ VISTAS = ("recortada", "ventana", "dividida")
 CORTE = 920 / 1920  # «dividida»: hasta aquí llega la pantalla; debajo, la cámara
 
 
+def es_imagen(path):
+    """Una foto (jpg, png, webp) en vez de un vídeo: se usa de fondo fijo."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=format_name", "-of", "csv=p=0", path],
+                       capture_output=True, text=True).stdout.strip()
+    return any(x in r for x in ("image2", "jpeg_pipe", "png_pipe", "webp_pipe", "bmp_pipe"))
+
+
 def _medidas(path):
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation",
                         "-of", "default=nw=1", path], capture_output=True, text=True, check=True).stdout
@@ -166,7 +173,7 @@ class VideoDeFondo:
                   f"[a]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},format=rgba[lleno];"
                   f"[b]{capa}[capa];[lleno][capa]vstack,format=rgba[v]")
         self.tam = w * (h + self.alto_capa) * 4
-        self.p = subprocess.Popen(["ffmpeg", "-v", "error", "-stream_loop", "-1", "-i", path, "-filter_complex", filtro,
+        self.p = subprocess.Popen(["ffmpeg", "-v", "error", *(["-loop", "1", "-framerate", str(fps)] if es_imagen(path) else ["-stream_loop", "-1"]), "-i", path, "-filter_complex", filtro,
                                    "-map", "[v]", "-f", "rawvideo", "-pix_fmt", "rgba", "-"], stdout=subprocess.PIPE, bufsize=10 ** 8)
 
     def __call__(self, t):

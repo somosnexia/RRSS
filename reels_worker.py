@@ -585,7 +585,8 @@ def renderizar(job, token, folder, tmp):
         elegido = detras.get("video") or {}
         try:
             video_fondo = drive_download(token, elegido["id"], os.path.join(tmp, "fondo-propio"))
-            duracion(video_fondo)
+            if not fondo.es_imagen(video_fondo):  # una foto no tiene duración
+                duracion(video_fondo)
         except Exception as e:
             raise RuntimeError(f"No he podido usar el vídeo de fondo «{elegido.get('name', '')}»: {e}") from None
     pantallas = ratos_de_pantalla(plan, duracion(compo))
