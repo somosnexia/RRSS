@@ -19,3 +19,22 @@ ignorado por git). Necesita `ffmpeg` y Python 3.10+. En Linux (sesiones en la nu
 también hace falta `libegl1` (`apt-get install -y libegl1`).
 
 Para actualizar la skill, vuelve a copiar el repo original sobre `.claude/skills/effects/`.
+
+## Skills de YouTube (`/yt-*`)
+
+Las 11 skills de [Jakeschincariol/youtube-agent-skill](https://github.com/Jakeschincariol/youtube-agent-skill)
+(licencia MIT, commit `a2feb21`, licencia copiada en `.claude/skills/yt-script/LICENSE.youtube-agent`)
+están en `.claude/skills/yt-*/`: `/yt-script`, `/yt-package`, `/yt-edit`, `/yt-comment`, `/yt-plan`,
+`/yt-viral`, `/yt-retention`, `/yt-shorts`, `/yt-seo`, `/yt-chapters` y `/yt-audit`.
+
+Sus herramientas en Python solo necesitan Python 3, sin dependencias. Ejemplo:
+
+```bash
+python3 .claude/skills/yt-script/hookscore.py --hook "tu gancho aquí"
+```
+
+Las skills leen el perfil de voz en `~/.claude/youtube/voice.md`. La plantilla está en
+`.claude/youtube/voice.template.md`.
+
+Ojo: la puntuación de ganchos (`hookscore.py`) y las fórmulas están pensadas para inglés. En español
+puntúa por debajo de lo real, sobre todo en ADDRESS (no reconoce "tú", "tu" ni "tus").
