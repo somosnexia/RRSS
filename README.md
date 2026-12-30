@@ -7,9 +7,11 @@ Nuestro editor de reels con Claude, más piezas de contenido para redes.
 | Ruta | Qué es |
 |---|---|
 | `subtitular.py` | Subtitulador de reels: une los brutos, los pasa a vertical 1080x1920, sincroniza el guion con la voz y quema subtítulos con palabras resaltadas |
-| `guiones/` | Guiones de texto para el subtitulador |
+| `guiones/` | Guiones de texto para el subtitulador y guiones de reels (`.md`) |
 | `fonts/` | Tipografía de los subtítulos (Montserrat ExtraBold) |
 | `.claude/skills/effects/` | Skill `/effects`: 45 efectos de vídeo que siguen la cara |
+| `.claude/skills/yt-*/` | 11 skills de YouTube (`/yt-script`, `/yt-package`…) |
+| `.claude/youtube/voice.md` | Perfil de voz de Somos Nexia que leen las skills `/yt-*` |
 | `reels_worker.py` | Motor del editor de reels del panel Nexia (lo ejecuta GitHub Actions desde `nexia-dashboard`) |
 | `landing-guia-seo/` | Landing de la guía SEO (versión HTML y bloque para WordPress con formulario de Brevo) |
 
@@ -51,3 +53,24 @@ Los efectos solo añaden imagen. Los subtítulos se ponen con `subtitular.py`.
 2. **En cola** → monta los tramos elegidos, añade los efectos de `/effects`, quema los subtítulos (Montserrat, palabras clave en magenta) y sube el reel a Drive, a «🎬 Reels editados».
 
 Solo habla con la API del dashboard (`/api/reels/worker`), que le da un token temporal de Drive. No imprime transcripciones ni tokens, porque los logs de Actions se pueden leer.
+
+## Skills de YouTube (`/yt-*`)
+
+Las 11 skills de [Jakeschincariol/youtube-agent-skill](https://github.com/Jakeschincariol/youtube-agent-skill)
+(licencia MIT, commit `a2feb21`, licencia copiada en `.claude/skills/yt-script/LICENSE.youtube-agent`)
+están en `.claude/skills/yt-*/`: `/yt-script`, `/yt-package`, `/yt-edit`, `/yt-comment`, `/yt-plan`,
+`/yt-viral`, `/yt-retention`, `/yt-shorts`, `/yt-seo`, `/yt-chapters` y `/yt-audit`.
+
+Sus herramientas en Python solo necesitan Python 3, sin dependencias. Ejemplo:
+
+```bash
+python3 .claude/skills/yt-script/hookscore.py --hook "tu gancho aquí"
+```
+
+El perfil de voz de Somos Nexia está en `.claude/youtube/voice.md` (versión v1, hecha
+a partir de los documentos de marca de Notion; las decisiones están al final del archivo).
+Las skills lo leen de `~/.claude/youtube/voice.md` y, si no existe, de esta ruta del repo. La
+plantilla original está en `.claude/youtube/voice.template.md`.
+
+Ojo: la puntuación de ganchos (`hookscore.py`) y las fórmulas están pensadas para inglés. En español
+puntúa por debajo de lo real, sobre todo en ADDRESS (no reconoce "tú", "tu" ni "tus").
