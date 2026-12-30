@@ -9,7 +9,7 @@ List them:     python fx.py --list
 import argparse, json, math, os, random, subprocess, sys
 import numpy as np
 import cv2
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import ImageChops, Image, ImageDraw, ImageFont, ImageFilter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT = {k: os.path.join(ROOT, 'fonts', v) for k, v in {
@@ -299,12 +299,22 @@ def fx_lean_in(c, e):
     face_cam(c, 1 + (z - 1) * ease_out(c.lt / float(e.o.get('speed', 0.18))), 0.42)
 
 
+def head_top(c):
+    """First row of the person mask above the face (hair included)."""
+    x0 = max(0, min(int(c.fx - c.fw * 0.7), c.W - 2)); x1 = max(x0 + 1, min(int(c.fx + c.fw * 0.7), c.W))
+    rows = np.flatnonzero((c.m[:, x0:x1] > 0.5).mean(axis=1) > 0.08)
+    return float(rows[0]) if len(rows) else c.fy - c.fw
+
+
 @effect('backdrop-word', 'a giant word drops in behind you')
 def fx_backdrop_word(c, e):
-    word = e.o.get('text', 'CLAUDE')
+    word = e.o.get('text')
+    if not word: return
     im = cached(e, 'w', lambda: fit_text(word, c.W * 0.94, e.o.get('font', 'bold'), fill=rgb(e.o.get('color'), CREAM), shadow=10))
     k = ease_back(c.lt / 0.42)
-    y_end = c.fy - c.fw * 1.05
+    # Mostly above the hair (only its lower edge hides behind the head), never off the top of the frame.
+    top = cached(e, 'top', lambda: head_top(c))
+    y_end = max(c.H * 0.14 + im.height / 2, min(c.fy - c.fw * 1.05, top - im.height * 0.15))
     y = -im.height + (y_end + im.height) * k
     place(c, im, c.W / 2 * 0.6 + c.fx * 0.4, y, alpha=clamp((e.d - c.lt) / 0.2), behind=True)
 
@@ -436,23 +446,23 @@ def comment_bar(c, e):
     slide = ease_out(c.lt / 0.3); y = c.H * 0.8 + (1 - slide) * c.H * 0.25
     type_t, post_t = 0.35, 0.35 + 0.08 * len(word) + 0.25
     typed = word[:int(clamp((c.lt - type_t) / (0.08 * len(word))) * len(word) + 0.001)] if c.lt < post_t else ''
-    im = rrect(bw, bh, bh / 2, (255, 255, 255, 245)); d = ImageDraw.Draw(im)
+    im = rrect(bw, bh, bh / 2, (255, 255, 255, 255)); d = ImageDraw.Draw(im)
     r = bh * 0.32; d.ellipse([bh * 0.2, bh / 2 - r, bh * 0.2 + 2 * r, bh / 2 + r], fill=(214, 41, 118, 255))
     f = font('ui', bh * 0.3)
     if typed: d.text((bh * 0.95, bh / 2), typed + ('|' if int(c.lt * 4) % 2 else ''), font=f, fill=INK + (255,), anchor='lm')
     elif c.lt < post_t: d.text((bh * 0.95, bh / 2), 'Add a comment...', font=f, fill=(150, 150, 150, 255), anchor='lm')
     d.text((bw - bh * 0.4, bh / 2), 'Post', font=f, fill=((0, 149, 246, 255) if typed else (180, 210, 240, 255)), anchor='rm')
-    al = clamp((e.d - c.lt) / 0.2)
-    place(c, shadowed(im, 14, 6, 100), c.W / 2, y, alpha=al, guard=True)
+    al = 1.0  # opaca hasta el final: es la llamada a comentar
+    place(c, shadowed(im, 14, 6, 100), c.W / 2, y, alpha=al)
     if c.lt >= post_t:
         k = ease_back((c.lt - post_t) / 0.3)
-        b = rrect(int(c.W * 0.52), int(bh * 0.85), bh * 0.3, (255, 255, 255, 240)); bd = ImageDraw.Draw(b)
-        bd.text((bh * 0.3, b.height * 0.32), 'you', font=font('ui', bh * 0.2), fill=(120, 120, 120, 255), anchor='lm')
-        bd.text((bh * 0.3, b.height * 0.66), word, font=font('ui', bh * 0.3), fill=INK + (255,), anchor='lm')
+        b = rrect(int(c.W * 0.52), int(bh * 0.85), bh * 0.3, (255, 255, 255, 255)); bd = ImageDraw.Draw(b)
+        bd.text((bh * 0.3, b.height * 0.32), 'tú', font=font('ui', bh * 0.2), fill=(120, 120, 120, 255), anchor='lm')
+        bd.text((bh * 0.3, b.height * 0.66), word, font=font('uib', bh * 0.42), fill=INK + (255,), anchor='lm')
         hk = ease_back((c.lt - post_t - 0.3) / 0.3)
         if hk > 0:
             hh = heart(bh * 0.4 * hk); b.alpha_composite(hh, (int(b.width - bh * 0.3 - hh.width), int(b.height / 2 - hh.height / 2)))
-        place(c, shadowed(b, 12, 5, 90), c.W * 0.07 + b.width / 2, y - bh * 1.05, 0.7 + 0.3 * k, 0, al * clamp((c.lt - post_t) / 0.1), guard=True)
+        place(c, shadowed(b, 12, 5, 90), c.W * 0.07 + b.width / 2, y - bh * 1.05, 0.7 + 0.3 * k, 0, al * clamp((c.lt - post_t) / 0.1))
 
 
 @effect('tap', 'a Follow button pops up and flips to Following')
@@ -822,7 +832,7 @@ def glass_widgets_v1(c, e):
     g = glass(c, bw, bh, bh * 0.28, bx, cy2, amt=0.14, dark=gd); d = ImageDraw.Draw(g)
     av = face_chip(c, e, bh * 0.62); g.alpha_composite(av, (int(bw - bh * 0.19 - av.width), int((bh - av.height) / 2)))
     d.text((bh * 0.2, bh * 0.36), e.o.get('name', 'Vibha'), font=font('uib', bh * 0.22), fill=(255, 255, 255, 255), anchor='lm')
-    d.text((bh * 0.2, bh * 0.66), e.o.get('handle', '@vibha.in.progress'), font=font('uim', bh * 0.14), fill=(255, 255, 255, 215), anchor='lm')
+    d.text((bh * 0.2, bh * 0.66), e.o.get('handle', '@somosnexia'), font=font('uim', bh * 0.14), fill=(255, 255, 255, 215), anchor='lm')
     place(c, g, bx, cy2, 0.6 + 0.4 * pop(c, 0.24), 0, al * clamp((c.lt - 0.24) / 0.1), behind=True)
     f1, f2 = font('uim', W * 0.045), font('uib', W * 0.045)
     pre, hi = e.o.get('pill', 'Edited by |Claude').split('|') if '|' in e.o.get('pill', 'Edited by |Claude') else (e.o['pill'], '')
@@ -909,7 +919,7 @@ def fx_pastel_word(c, e):
     card_ = rrect(cw, chh, chh * 0.3, (255, 255, 255, 248)); d = ImageDraw.Draw(card_)
     av = face_chip(c, e, chh * 0.64); card_.alpha_composite(av, (int(chh * 0.18), int((chh - av.height) / 2)))
     d.text((chh * 0.98, chh * 0.38), e.o.get('name', 'Vibha'), font=font('uib', chh * 0.22), fill=(20, 20, 22, 255), anchor='lm')
-    h1 = e.o.get('handle', '@vibha.in.progress  ·  '); f = font('uim', chh * 0.15)
+    h1 = e.o.get('handle', '@somosnexia  ·  '); f = font('uim', chh * 0.15)
     d.text((chh * 0.98, chh * 0.66), h1, font=f, fill=(140, 140, 150, 255), anchor='lm')
     d.text((chh * 0.98 + f.getlength(h1), chh * 0.66), e.o.get('role', 'creator'), font=f, fill=PURPLE + (255,), anchor='lm')
     at = e.d * 0.6; on = c.lt >= at
@@ -940,7 +950,7 @@ def fx_check_pills(c, e):
         d.text((bw * 0.19, bw * 0.1), title, font=font('uib', bw * 0.06), fill=(20, 20, 22, 255), anchor='lm')
         gr = thumb_grid(e.cards, 3, 3, int(bw * 0.28), int(bw * 0.025), i0=i * 3)
         im.alpha_composite(gr, ((bw - gr.width) // 2, int(bw * 0.2))); return shadowed(im, 16, 8, 70)
-    b1 = cached(e, 'b1', lambda: board(0, e.o.get('handle', '@vibha.in.progress')))
+    b1 = cached(e, 'b1', lambda: board(0, e.o.get('handle', '@somosnexia')))
     b2 = cached(e, 'b2', lambda: board(1, e.o.get('board', 'Reels  ·  22 effects')))
     by = max(H * 0.17, c.fy - c.fw * 0.9)
     place(c, b1, W * 0.25, by, 0.6 + 0.4 * pop(c, 0.0), 8, al * clamp(c.lt / 0.1), behind=True)
@@ -1041,7 +1051,7 @@ def fx_profile_wall(c, e):
     if swap < 1: d.text((cw / 2, chh * 0.33), f'{n:,}', font=font('uib', chh * 0.3), fill=(255, 255, 255, int(255 * (1 - swap))), anchor='mm')
     if swap > 0: d.text((cw / 2, chh * 0.33), e.o.get('label', 'views'), font=font('uib', chh * 0.3), fill=(255, 255, 255, int(255 * swap)), anchor='mm')
     av = face_chip(c, e, chh * 0.3); g.alpha_composite(av, (int(chh * 0.14), int(chh * 0.58)))
-    d.text((chh * 0.52, chh * 0.68), e.o.get('name', 'vibha.in.progress'), font=font('uib', chh * 0.09), fill=(255, 255, 255, 255), anchor='lm')
+    d.text((chh * 0.52, chh * 0.68), e.o.get('name', 'somosnexia'), font=font('uib', chh * 0.09), fill=(255, 255, 255, 255), anchor='lm')
     d.text((chh * 0.52, chh * 0.8), e.o.get('sub', 'top reel'), font=font('uim', chh * 0.075), fill=(170, 170, 176, 255), anchor='lm')
     on = c.lt >= e.d * 0.7
     d.rounded_rectangle([cw - chh * 0.95, chh * 0.62, cw - chh * 0.14, chh * 0.86], chh * 0.12, fill=((60, 60, 66, 255) if on else (255, 255, 255, 255)))
@@ -1200,7 +1210,7 @@ def fx_headline_wall(c, e):
         for j, ln in enumerate(lines): d.text((cw * 0.08, cw * 0.07 + j * lh), ln, font=f, fill=fg + (255,))
         my = chh - cw * 0.085; s = cw * 0.04
         d.polygon([(cw * 0.08, my - s / 2), (cw * 0.08, my + s / 2), (cw * 0.08 + s * 0.9, my)], fill=(255, 48, 64, 255))
-        d.text((cw * 0.08 + s * 1.5, my), ('@vibha.in.progress  ·  ' + meta) if meta else '@vibha.in.progress', font=font('uim', cw * 0.045), fill=fg + (170,), anchor='lm')
+        d.text((cw * 0.08 + s * 1.5, my), (e.o.get('handle', '@somosnexia') + '  ·  ' + meta) if meta else e.o.get('handle', '@somosnexia'), font=font('uim', cw * 0.045), fill=fg + (170,), anchor='lm')
         return shadowed(im, 14, 8, 110)
     N = int(e.o.get('count', 13))
     cards = cached(e, 'cards', lambda: [hcard(i) for i in range(N)])
@@ -1225,10 +1235,12 @@ def fx_checklist(c, e):
     W, H = c.W, c.H; u = W / 1080; al = fade(c, e)
     rows = [x.split('::') for x in e.o.get('text', 'Found your face::every frame|Cut you out of the room::AI mask|Put the text behind you::depth|'
                                         'Graded the colour::warm|Rendered in 4K::2160p').split('|')]
-    n = len(rows); cw = W * 0.9; rh = 104 * u; hh = 120 * u; chh = hh + rh * n + 26 * u
+    n = len(rows); cw = W * 0.9; rh = 90 * u; hh = 108 * u; chh = hh + rh * n + 26 * u
     y0 = min(max(c.fy + c.fw * 1.35, H * 0.42), H * 0.93 - chh); cy = y0 + chh / 2 + (1 - ease_out(c.lt / 0.35)) * H * 0.12
     span = max(0.4, e.d - 0.55); done_at = [0.3 + span * (i + 1) / n for i in range(n)]
-    g = glass(c, cw, chh, 40 * u, W / 2, cy, amt=0.78, tint=(14, 13, 16), blur=int(30 * u)); d = ImageDraw.Draw(g)
+    g = glass(c, cw, chh, 40 * u, W / 2, cy, amt=0.78, tint=(14, 13, 16), blur=int(30 * u))
+    shade = Image.new('RGBA', g.size, (12, 12, 16, int(255 * float(e.o.get('opacity', 0.62)))))  # base oscura: el cristal se nota y el texto se lee
+    shade.putalpha(ImageChops.multiply(shade.getchannel('A'), g.getchannel('A'))); g = Image.alpha_composite(g, shade); d = ImageDraw.Draw(g)
     sx, sy = 44 * u, hh / 2
     for a in range(4):
         ang = a * math.pi / 2 + math.pi / 4
@@ -1250,9 +1262,42 @@ def fx_checklist(c, e):
             d.arc([x - r_, y - r_, x + r_, y + r_], a0, a0 + 100, fill=(217, 119, 87, 255), width=int(5 * u)); fc, mc = (255, 255, 255, 255), (170, 170, 176, 255)
         else:
             d.ellipse([x - r_, y - r_, x + r_, y + r_], outline=(255, 255, 255, 60), width=int(4 * u)); fc, mc = (255, 255, 255, 110), (170, 170, 176, 90)
-        d.text((x + 48 * u, y), txt, font=font('uib', 40 * u), fill=fc, anchor='lm')
+        d.text((x + 48 * u, y), txt, font=font('uib', 38 * u), fill=fc, anchor='lm')
         d.text((cw - 36 * u, y), meta, font=font('mono', 28 * u), fill=mc, anchor='rm')
-    place(c, shadowed(g, 24, 12, 120), W / 2, cy, 1, 0, al * clamp(c.lt / 0.12), guard=True)
+    place(c, shadowed(g, 24, 12, 120), W / 2, cy, 1, 0, al * clamp(c.lt / 0.12))  # por delante: debajo de la barbilla no tapa la cara y se lee entera
+
+
+@effect('photo-pop', 'a still cut from your best frame pops in as a photo card with the title on top')
+def fx_photo_pop(c, e):
+    W, H = c.W, c.H; u = W / 1080
+    ph = e.state.get('photo')
+    if ph is None: return
+    al = fade(c, e, 0.25); k = ease_back(c.lt / 0.5); q = clamp(c.lt / 0.2)
+    c.img = c.img * (1 - 0.55 * q * al)  # el vídeo se apaga detrás de la foto
+    if 'card' not in e.state:
+        cw = int(W * 0.72); ch = int(cw * 1.25); pad = int(16 * u); rad = int(30 * u)
+        card = rrect(cw + 2 * pad, ch + 2 * pad, rad + pad, (255, 255, 255, 255))
+        im = ph.resize((cw, ch), Image.LANCZOS).convert('RGBA'); m = Image.new('L', (cw, ch), 0); ImageDraw.Draw(m).rounded_rectangle([0, 0, cw - 1, ch - 1], rad, fill=255); im.putalpha(m)
+        g = Image.new('RGBA', (cw, ch), (0, 0, 0, 0)); gd = ImageDraw.Draw(g)
+        for y in range(int(ch * 0.45), ch): gd.line([(0, y), (cw, y)], fill=(8, 8, 14, int(215 * max(0.0, (y - ch * 0.45) / (ch * 0.55)) ** 1.4)))
+        gm = Image.new('L', (cw, ch), 0); ImageDraw.Draw(gm).rounded_rectangle([0, 0, cw - 1, ch - 1], rad, fill=255); g.putalpha(ImageChops.multiply(g.getchannel('A'), gm))
+        im = Image.alpha_composite(im, g); card.alpha_composite(im, (pad, pad))
+        lines = [x.strip() for x in str(e.o.get('text', '')).split('|') if x.strip()]
+        if len(lines) == 1:
+            import textwrap
+            lines = textwrap.wrap(lines[0], 20) or lines
+        lab = [fit_text(l, cw * 0.86, 'bold', start=int(82 * u), fill=(255, 255, 255), stroke=int(3 * u), stroke_fill=(10, 10, 16)) for l in lines]
+        sub = e.o.get('sub')
+        sl = text_img(str(sub), 34 * u, 'uib', (255, 255, 255), shadow=5) if sub else None
+        tot = sum(x.height * 0.82 for x in lab) + (sl.height if sl else 0); y = pad + ch - tot - 22 * u
+        if sl: card.alpha_composite(sl, (pad + (cw - sl.width) // 2, int(y + sum(x.height * 0.82 for x in lab) + 4 * u)))
+        for x in lab:
+            card.alpha_composite(x, (pad + (cw - x.width) // 2, int(y))); y += x.height * 0.82
+        e.state['card'] = card; e.state['ch'] = ch
+    rise = (1 - ease_out(c.lt / 0.5)) * H * 0.10; rot = -7 + 4 * ease_out(c.lt / 0.7)
+    place(c, shadowed(e.state['card'], 26, 16, 170), W / 2, H * 0.46 + rise, 0.5 + 0.5 * k, rot, al * clamp(c.lt / 0.08))
+    fl = clamp(1 - c.lt / 0.22) * 0.55 * al
+    if fl > 0: c.img = c.img * (1 - fl) + fl
 
 
 def np_thumb(c, w, h):
@@ -1320,7 +1365,7 @@ def glass_widgets_v2(c, e):
     g = G(bw, bh, bx, cy3, bh * 0.28); d = ImageDraw.Draw(g)
     av = face_chip(c, e, bh * 0.62); g.alpha_composite(av, (int(bw - bh * 0.19 - av.width), int((bh - av.height) / 2)))
     d.text((bh * 0.2, bh * 0.36), e.o.get('name', 'Vibha'), font=font('uib', bh * 0.22), fill=white + (255,), anchor='lm')
-    d.text((bh * 0.2, bh * 0.66), e.o.get('handle', '@vibha.in.progress'), font=font('uim', bh * 0.14), fill=white + (215,), anchor='lm')
+    d.text((bh * 0.2, bh * 0.66), e.o.get('handle', '@somosnexia'), font=font('uim', bh * 0.14), fill=white + (215,), anchor='lm')
     show(g, bx, cy3, 2)
     # 4 · views artifact (a mini page inside the glass)
     aw, ah = 330 * u, 330 * u; dx, dy = 50 * u + aw / 2, ay + S / 2 + 26 * u + ah / 2
@@ -1412,28 +1457,28 @@ def comment_sheet(c, e):
     """Reels 1021 + VOX look: an Instagram Comments sheet above your head (your hair in front). The word types in, posts,
     gets a heart, then your reply drops in with a link chip."""
     W, H = c.W, c.H; u = W / 1080; al = fade(c, e)
-    word = e.o.get('text', 'EFFECTS'); handle = e.o.get('handle', 'vibha.in.progress')
-    reply = e.o.get('reply', 'Sent you the pack'); chip = e.o.get('chip', '22 effects')
+    word = e.o.get('text', 'EFFECTS'); handle = e.o.get('handle', 'somosnexia')
+    reply = e.o.get('reply', 'Te mando la guía'); chip = e.o.get('chip', 'Guía gratis')
     sw, sh = 740 * u, 450 * u
     t_post = 0.3 + 0.06 * len(word) + 0.1; t_heart, t_rep = t_post + 0.25, t_post + 0.4
     sheet = rrect(sw, sh, 30 * u, (38, 38, 40, 248)); d = ImageDraw.Draw(sheet)
     white, grey, blue = (245, 245, 245, 255), (160, 160, 166, 255), (0, 149, 246, 255)
     d.rounded_rectangle([sw / 2 - 32 * u, 14 * u, sw / 2 + 32 * u, 20 * u], 3 * u, fill=(110, 110, 116, 255))
-    d.text((sw / 2, 50 * u), 'Comments', font=font('uib', 26 * u), fill=white, anchor='mm')
+    d.text((sw / 2, 50 * u), 'Comentarios', font=font('uib', 26 * u), fill=white, anchor='mm')
     d.line([(0, 80 * u), (sw, 80 * u)], fill=(60, 60, 64, 255), width=max(1, int(2 * u)))
     def avatar(sz):
         a = Image.new('RGBA', (int(sz), int(sz)), (0, 0, 0, 0)); ad = ImageDraw.Draw(a)
-        ad.ellipse([0, 0, sz - 1, sz - 1], fill=(233, 90, 140, 255)); ad.text((sz / 2, sz / 2), 'V', font=font('uib', sz * 0.5), fill=(255, 255, 255, 255), anchor='mm')
+        ad.ellipse([0, 0, sz - 1, sz - 1], fill=(233, 90, 140, 255)); ad.text((sz / 2, sz / 2), handle.lstrip('@')[:1].upper(), font=font('uib', sz * 0.5), fill=(255, 255, 255, 255), anchor='mm')
         return a
     if c.lt < t_post:
-        d.text((sw / 2, 190 * u), 'Start the conversation.', font=font('uim', 21 * u), fill=grey, anchor='mm')
+        d.text((sw / 2, 190 * u), 'Empieza la conversación.', font=font('uim', 21 * u), fill=grey, anchor='mm')
     else:
         q = ease_out((c.lt - t_post) / 0.25); oy = (1 - q) * -20 * u; a8 = int(255 * clamp(q * 1.5))
         av = avatar(46 * u); av.putalpha(av.split()[3].point(lambda v: v * a8 // 255)); sheet.alpha_composite(av, (int(26 * u), int(100 * u + oy)))
-        d.text((88 * u, 108 * u + oy), 'you', font=font('uib', 19 * u), fill=white[:3] + (a8,), anchor='lm')
-        d.text((88 * u + font('uib', 19 * u).getlength('you ') + 4 * u, 108 * u + oy), 'now', font=font('uim', 18 * u), fill=grey[:3] + (a8,), anchor='lm')
+        d.text((88 * u, 108 * u + oy), 'tú', font=font('uib', 19 * u), fill=white[:3] + (a8,), anchor='lm')
+        d.text((88 * u + font('uib', 19 * u).getlength('tú ') + 4 * u, 108 * u + oy), 'ahora', font=font('uim', 18 * u), fill=grey[:3] + (a8,), anchor='lm')
         d.text((86 * u, 128 * u + oy), word, font=font('uib', 50 * u), fill=white[:3] + (a8,))
-        d.text((88 * u, 196 * u + oy), 'Reply', font=font('uim', 17 * u), fill=grey[:3] + (a8,), anchor='lm')
+        d.text((88 * u, 196 * u + oy), 'Responder', font=font('uim', 17 * u), fill=grey[:3] + (a8,), anchor='lm')
         hk = ease_back((c.lt - t_heart) / 0.3)
         if hk > 0:
             hh = heart(30 * u * hk, (255, 48, 64)); sheet.alpha_composite(hh, (int(sw - 46 * u - hh.width / 2), int(130 * u - hh.height / 2)))
@@ -1442,7 +1487,7 @@ def comment_sheet(c, e):
             ra = int(255 * clamp(rk * 1.5)); ry = 226 * u + (1 - rk) * 16 * u; rx = 88 * u
             fc = face_chip(c, e, 34 * u); fc.putalpha(fc.split()[3].point(lambda v: v * ra // 255)); sheet.alpha_composite(fc, (int(rx), int(ry)))
             d.text((rx + 46 * u, ry + 8 * u), handle, font=font('uib', 18 * u), fill=white[:3] + (ra,), anchor='lm')
-            d.text((rx + 46 * u + font('uib', 18 * u).getlength(handle) + 10 * u, ry + 8 * u), 'Author', font=font('uim', 16 * u), fill=grey[:3] + (ra,), anchor='lm')
+            d.text((rx + 46 * u + font('uib', 18 * u).getlength(handle) + 10 * u, ry + 8 * u), 'Autora', font=font('uim', 16 * u), fill=grey[:3] + (ra,), anchor='lm')
             d.text((rx + 46 * u, ry + 36 * u), reply, font=font('uim', 22 * u), fill=white[:3] + (ra,), anchor='lm')
             gift = emoji('🎁', 24 * u)
             if gift is not None:
@@ -1484,7 +1529,10 @@ def comment_sheet(c, e):
 
 @effect('comment-box', 'an Instagram comments sheet above your head types your word, posts it, gets a heart and your reply')
 def fx_comment_box(c, e):
-    (comment_bar if e.o.get('look') == 'bar' else comment_sheet)(c, e)
+    if 'sitio' not in e.state:  # la hoja va sobre la cabeza y detrás de ti: si no cabe se queda tapada, así que va la barra de abajo
+        filas = np.where(c.m.mean(axis=1) > 0.08)[0]  # dónde empieza de verdad la persona (pelo incluido)
+        e.state['sitio'] = bool(len(filas) == 0 or filas[0] >= 450 * c.W / 1080)
+    (comment_bar if e.o.get('look') == 'bar' or not e.state['sitio'] else comment_sheet)(c, e)
 
 
 # ---------- pack 3: showcase effects (added 23 Oct 2026) ----------
@@ -1636,7 +1684,7 @@ def fx_apple_toggles(c, e):
         pad = max(10, W // 60) * 2 + W // 90
         return shadowed(im, max(10, W // 60), W // 90, 110), pad
     sh, pad = cached(e, 'base', base)
-    ts = [float(x) for x in e.o['ticks'].split('|')] if e.o.get('ticks') else [0.45 + 0.34 * i for i in range(len(rows))]
+    ts = [float(x) - e.start for x in e.o['ticks'].split('|')] if e.o.get('ticks') else [0.45 + 0.34 * i for i in range(len(rows))]
     im = sh.copy(); d = ImageDraw.Draw(im)
     off, on = np.float32((233, 233, 235)), np.float32(rgb(e.o.get('color'), (52, 199, 89)))
     for i in range(len(rows)):
@@ -2118,9 +2166,9 @@ class Tracker:
         if self.prev is not None: m = 0.65 * m + 0.35 * self.prev
         self.prev = m
         _, f = self.fd.detect(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR))
-        face = None
+        face = None; self.lm = None
         if f is not None and len(f):
-            r = max(f, key=lambda r: r[2] * r[3] * r[-1]); face = (r[0] + r[2] / 2, r[1] + r[3] / 2, r[2])
+            r = max(f, key=lambda r: r[2] * r[3] * r[-1]); face = (r[0] + r[2] / 2, r[1] + r[3] / 2, r[2]); self.lm = np.array(r[4:14], np.float32).reshape(5, 2)
         else:
             rows = np.where((m > 0.5).sum(1) > m.shape[1] * 0.01)[0]
             if len(rows):
@@ -2148,6 +2196,7 @@ class Fx:
     def __init__(self, d, fps):
         self.name = d['fx']; self.start = float(d['start']); self.end = float(d['end']); self.d = max(0.05, self.end - self.start)
         self.o = {k: v for k, v in d.items() if k not in ('fx', 'start', 'end')}; self.state = {}; self.cards = []
+        self.ok = [tuple(float(x) for x in r.split('-')) for r in str(self.o.get('ok', '')).split('|') if r.count('-') == 1]  # (photo-pop) ratos donde buscar la foto
 
 
 def load_cards(folder, thumbs):
@@ -2194,7 +2243,9 @@ def main():
     else: H = a.width; W = int(round(a.width * sw / sh / 2)) * 2
     aw = 540 if sw <= sh else int(round(540 * sw / sh / 2)) * 2; ah = int(round(aw * sh / sw / 2)) * 2
     fxs = [Fx(d, fps) for d in plan]
-    inwin = lambda t: any(f.start - 0.5 <= t < f.end + 0.5 for f in fxs)
+    pops = [f for f in fxs if f.name == 'photo-pop']
+    cand = lambda f, t: any(a <= t <= b for a, b in f.ok) if f.ok else f.start <= t < f.start + float(f.o.get('scan', 120))
+    inwin = lambda t: any(f.start - 0.5 <= t < f.end + 0.5 or (f.name == 'photo-pop' and cand(f, t)) for f in fxs)
     print(f'Pass 1: tracking you ({len(fxs)} effect{"s" * (len(fxs) > 1)})...', flush=True)
     trk = Tracker(aw, ah); masks, faces, thumbs = {}, [], []
     n_thumb = 10; thumb_at = {int(dur * fps * (j + 0.5) / n_thumb) for j in range(n_thumb)}
@@ -2203,12 +2254,33 @@ def main():
         if i in thumb_at: thumbs.append(Image.fromarray(fr_.copy()))
         if inwin(t):
             m, f = trk(fr_, int(t * 1000)); masks[i] = m; faces.append(f)
+            for pf in pops:
+                if f is not None and cand(pf, t):
+                    x0_, y0_, r_ = int(max(0, f[0] - f[2] * 1.2)), int(max(0, f[1] - f[2] * 1.4)), int(f[2] * 2.4)
+                    crop = cv2.cvtColor(np.ascontiguousarray(fr_[y0_:y0_ + int(r_ * 1.3), x0_:x0_ + r_]), cv2.COLOR_RGB2GRAY)
+                    if crop.size < 400: continue
+                    lm = trk.lm; fro = 0.0
+                    if lm is not None:  # de frente a cámara: ojos a la misma altura, nariz entre los ojos y a media distancia boca-ojos
+                        re, le, no, rm, lmo = lm; dist = max(1.0, abs(le[0] - re[0]))
+                        yaw = abs(no[0] - (re[0] + le[0]) / 2) / dist; roll = abs(le[1] - re[1]) / dist
+                        mid = (rm[1] + lmo[1]) / 2; pit = abs((no[1] - (re[1] + le[1]) / 2) / max(1.0, mid - (re[1] + le[1]) / 2) - 0.55)
+                        fro = max(0.0, 1.0 - 2.2 * yaw - 2.0 * roll - 1.6 * pit)
+                    sc_ = (cv2.Laplacian(crop, cv2.CV_64F).var() ** 0.5) * (f[2] / aw) ** 0.5 * (1.0 - 0.6 * abs(f[0] / aw - 0.5)) * (0.15 + fro) ** 2  # nítida, grande, centrada y de frente
+                    if sc_ > pf.state.get('best', (-1, 0))[0]: pf.state['best'] = (sc_, i)
         else:
             faces.append(None); trk.prev = None
     sm = smooth(faces, fps)
     if sm is None: sm = np.tile([aw / 2, ah * 0.33, aw * 0.15], (len(faces), 1))
     for f in fxs:
         if f.name in CARD_FX: f.cards = load_cards(f.o.get('images'), thumbs)
+    for pf in pops:
+        bi = pf.state.get('best', (0, int(pf.start * fps)))[1]; sc0 = W / aw
+        cap = cv2.VideoCapture(src); cap.set(cv2.CAP_PROP_POS_MSEC, bi / fps * 1000); ok, fr0 = cap.read(); cap.release()
+        if not ok: continue
+        fr0 = cv2.cvtColor(cv2.resize(fr0, (W, H), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
+        fx0, fy0, fw0 = sm[min(bi, len(sm) - 1)] * np.array([sc0, sc0, sc0]); cw0 = fw0 * 4.4; ch0 = cw0 * 1.25
+        x0 = int(np.clip(fx0 - cw0 / 2, 0, max(0, W - cw0))); y0 = int(np.clip(fy0 - ch0 * 0.30, 0, max(0, H - ch0)))
+        pf.state['photo'] = Image.fromarray(fr0[y0:int(y0 + ch0), x0:int(x0 + cw0)]); print(f'photo-pop: mejor fotograma en {bi / fps:.2f}s', flush=True)
     stills = sorted({int(round(float(s) * fps)) for s in a.still.split(',')}) if a.still else None
     enc = None
     if not stills:
