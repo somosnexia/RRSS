@@ -33,8 +33,8 @@ Sus herramientas en Python solo necesitan Python 3, sin dependencias. Ejemplo:
 python3 .claude/skills/yt-script/hookscore.py --hook "tu gancho aquí"
 ```
 
-El perfil de voz de Somos Nexia está en `.claude/youtube/voice.md` (versión provisional v0, hecha
-a partir de los documentos de marca de Notion; las preguntas abiertas están al final del archivo).
+El perfil de voz de Somos Nexia está en `.claude/youtube/voice.md` (versión v1, hecha
+a partir de los documentos de marca de Notion; las decisiones están al final del archivo).
 Las skills lo leen de `~/.claude/youtube/voice.md` y, si no existe, de esta ruta del repo. La
 plantilla original está en `.claude/youtube/voice.template.md`.
 

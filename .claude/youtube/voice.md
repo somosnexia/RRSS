@@ -1,6 +1,6 @@
 # voice.md · Somos Nexia
 
-> **Provisional version (v0).** Built from written brand documents in Notion, not from
+> **Version v1 (open questions resolved 2026-12-30).** Built from written brand documents in Notion, not from
 > transcripts of real videos: "🪄Bases negocio: 1-Arquetipo" (the "Definición final" and the
 > lexicon), the base workbook, the sample email to Laura, and the script for the reel "Bienvenida a
 > Somos Nexia ⚓️ Toma el timón de tu negocio". The skill asks for three transcripts of real videos:
@@ -11,7 +11,7 @@
 
 ## Who I am talking to
 
-One person: **Laura**, 35 to 48, a coach, mentor, consultant or owner of a service-based
+One person: **the ideal client**, 35 to 48, a coach, mentor, consultant or owner of a service-based
 digital business (training, info products, high-ticket coaching) in Spain or Latin America. She is
 not starting out: she already sells (ideally more than 7,000 €/month) and has a community, but the
 business depends on her for everything. She has spent money on courses, tools and mentoring and
@@ -20,10 +20,16 @@ still holds it all up alone. From the outside it looks fine; on the inside she i
 She says things like: "Necesito ayuda, pero no sé por dónde empezar." / "Si no lo reviso yo, no
 sale bien." / "Quiero delegar, pero me da miedo perder el control." / "No puedo seguir así."
 
+(In Notion this avatar is called "Laura Martín". In scripts never call her Laura: **Laura is
+one of the founders** who speaks on camera. Address the viewer as "tú", with no name.)
+
 She does not want to disappear from her business. She wants to **feel in command again**: to be
 the captain, not the deckhand who goes down every day to tape up leaks.
 
 ## How I actually talk
+
+**Who speaks:** the two partners, **Laura and Pilar**, on camera, alone or together ("Soy Laura",
+"Pilar y yo"). In scripts, mark which of them says each line when both appear.
 
 **Intellectual Rebel: 70% Intellectual + 25% Rebel + 5% Caregiver.** Direct, strategic and
 operational, with authority and a cheeky edge. *Tú a tú*: never *usted*, never corporate, never
@@ -94,16 +100,15 @@ Lines from the welcome reel (a real script, 20–25 s):
 
 ## What I will not claim
 
-- **Figures without proof.** The welcome reel says "+30 h/mes en 30 días" and "recuperas hasta 30
-  horas al mes". **Do not reuse it** until there is a case or data behind it: it clashes with the
-  value "no prometemos libertad instantánea ni automatizaciones milagrosas". Ask before including
-  any figure.
+- **Never use "+30 h/mes en 30 días"** or "recuperas hasta 30 horas al mes" (decision 2026-12-30:
+  there is no case behind it). The same goes for any other figure: ask for the source before
+  including it.
 - **Guaranteed results:** revenue, sales, "freedom" in the abstract.
 - **Other people's results** as if they were ours, or clients' results without permission.
 - **Tools we have not used.** When we show a tool (Claude, effects, automations), we show it
   working on screen, not described.
-- **Our own story:** the documents do not agree (see below). Do not tell the founding story until
-  it is confirmed.
+- **Our own story:** tell it as Laura and Pilar, two partners. Do not mention "tres mujeres"
+  or other names until it is confirmed.
 
 ## My format
 
@@ -119,17 +124,16 @@ Lines from the welcome reel (a real script, 20–25 s):
   Nexia" seal used sparingly.
 - **Close:** a single CTA, usually "Comenta [PALABRA] y te lo mando" (VIDEO, TIMÓN…). Sign-off:
   "Marketing sin humo, ejecución sin rodeos."
-- **No swearing** (the edge comes from bluntness, not crude language). *Pending confirmation.*
+- **Swearing: a mild one now and then is fine** ("joder" type), at most one per video and only where it
+  adds punch. Never at the client, and never in the hook or in text on screen.
 - **Hashtags:** #SomosNexia #DelegarSinMiedo #TomaElTimón #TripulaciónNexia + topic tags.
 
-## Open questions (resolve before v1)
+## Decisions (2026-12-30)
 
-1. **Who speaks on camera?** The welcome reel says "Soy Laura… Pilar y yo"; the workbook talks
-   about "tres mujeres" and the toggle is headed "Rosa Morel". Confirm the names and how many
-   founders appear.
-2. **"Laura" is two people:** the name of the ideal client (Laura Martín) and, in the reel, of the
-   founder speaking. If the founder is Laura, rename the client avatar to avoid confusion.
-3. **Archetype:** there are two proposals (Operational Wizard 70/20/10 and Intellectual Rebel
-   70/25/5). This file uses the "Definición final" (Intellectual Rebel). Confirm.
-4. **The 30 h/month figure:** is there a case behind it?
-5. **Swearing:** yes or no.
+1. On camera: **Laura and Pilar**.
+2. The ideal client is not called Laura in scripts (the founder is).
+3. Archetype: **Intellectual Rebel** (70% Intellectual + 25% Rebel + 5% Caregiver).
+4. The "+30 h/mes" figure is not used.
+5. Mild swearing: yes, now and then.
+
+Still pending: three transcripts of real videos for "How I actually talk".
